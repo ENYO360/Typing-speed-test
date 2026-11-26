@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Typing Speed Test</title>
+  <style>
+    :root { --navy:#162645; --sky:#e8eef8; --line:#c5d0e3; --accent:#2f6fed; --text:#1c2433; --muted:#5d6a84; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--text); background:var(--sky); }
+    main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
+    h1 { margin:0 0 4px; color:var(--navy); }
+    .sub { margin:0 0 18px; color:var(--muted); }
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px; }
+
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+    .seg { display:flex; border:1.5px solid var(--navy); border-radius:8px; overflow:hidden; background:#fff; }
+    .seg button { border:0; background:transparent; padding:8px 14px; font:inherit; font-weight:600; color:var(--navy); cursor:pointer; }
+    .seg button + button { border-left:1.5px solid var(--navy); }
+    .seg button[aria-pressed=true] { background:var(--navy); color:#fff; }
+    .btn { padding:9px 14px; border:1.5px solid var(--navy); border-radius:8px; background:#fff; color:var(--navy); font:inherit; font-weight:600; cursor:pointer; }
+    .btn:hover { background:var(--sky); }
+    .btn.primary { background:var(--navy); color:#fff; }
+
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+    .stat b { display:block; font-size:2rem; line-height:1.1; color:var(--navy); font-variant-numeric:tabular-nums; }
+    .stat span { font-size:.82rem; color:var(--muted); }
+    .track { height:6px; background:#d5deee; border-radius:99px; margin-top:12px; overflow:hidden; }
+    #bar { height:100%; width:0; background:var(--accent); }
+
+    .passage-wrap { position:relative; background:#fff; border:1px solid var(--line); border-radius:12px; margin-top:12px; }
+    .passage-wrap:focus-within { outline:3px solid var(--accent); outline-offset:2px; }
+    .passage { --lh:2.1rem; height:calc(var(--lh) * 4 + 24px); overflow:hidden; padding:12px 16px; }
+    #text { position:relative; font:1.2rem/var(--lh) ui-monospace,"SF Mono",Consolas,"Liberation Mono",monospace; color:#8a94a6; white-space:pre-wrap; }
+    .word { white-space:nowrap; }
+    .ch.ok { color:#1b873f; }
+    .ch.bad { color:#a61b1b; background:#f8c9c4; border-radius:3px; }
+    .ch.cur { color:var(--text); background:#ffe27a; border-radius:3px; }
+    #input { position:absolute; inset:0; width:100%; height:100%; opacity:0; resize:none; border:0; font-size:16px; cursor:text; }
+    #hint { min-height:1.3em; margin:8px 2px 0; font-size:.9rem; color:var(--muted); }
+
+    .result { text-align:center; }
+    .result .big { font-size:3.4rem; font-weight:700; line-height:1; color:var(--navy); }
+    .result .unit { font-size:1rem; color:var(--muted); margin-left:4px; }
+    .result h2 { margin:10px 0 2px; color:var(--navy); }
+    .result p { margin:4px 0; }
+    #rRank { font-weight:700; color:#1b873f; min-height:1.2em; }
+    .result .btn { margin-top:12px; }
+
+    h3 { margin:0 0 8px; color:var(--navy); }
+    #scores { margin:0; padding-left:0; list-style:none; }
+    #scores li { padding:6px 0; border-top:1px solid var(--sky); font-variant-numeric:tabular-nums; }
+    #scores li:first-child { border-top:0; }
+    #scores li:not(.empty)::before { content:counter(rank) ". "; counter-increment:rank; color:var(--muted); }
+    #scores { counter-reset:rank; }
+    .empty { color:var(--muted); }
+    .linkish { background:none; border:0; color:var(--accent); font:inherit; cursor:pointer; padding:0; margin-top:8px; text-decoration:underline; }
+
+    @media (max-width:560px) {
+      main { padding:14px 12px 40px; }
+      .stat b { font-size:1.6rem; }
+      .passage { --lh:1.9rem; }
+      #text { font-size:1.05rem; }
+      .result .big { font-size:2.8rem; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Typing Speed Test</h1>
+  <p class="sub">The average typist manages about {{ typing_config.average }} WPM. With practice you can reach 100.</p>
+
+  <div class="toolbar">
+    <div class="seg" id="durations" role="group" aria-label="Test length">
+      {% for s in durations %}<button type="button" data-seconds="{{ s }}" aria-pressed="{{ 'true' if s == 60 else 'false' }}">{{ s }} s</button>{% endfor %}
+    </div>
+    <button class="btn" id="newText" type="button">New text (Esc)</button>
+  </div>
+
+  <div class="stats" aria-live="off">
+    <div class="stat"><b id="statTime">60</b><span>seconds left</span></div>
+    <div class="stat"><b id="statWpm">0</b><span>words per minute</span></div>
+    <div class="stat"><b id="statAcc">100%</b><span>accuracy</span></div>
+  </div>
+  <div class="track"><div id="bar"></div></div>
+
+  <div class="passage-wrap">
+    <div class="passage" id="passage"><div id="text" aria-label="Text to type"></div></div>
+    <textarea id="input" aria-label="Type the text here" autocomplete="off" autocorrect="off"
+              autocapitalize="off" spellcheck="false" data-gramm="false"></textarea>
+  </div>
+  <p id="hint"></p>
+
+  <section class="card result" id="results" hidden aria-live="polite">
+    <div><span class="big" id="rWpm">0</span><span class="unit">WPM</span></div>
+    <h2 id="rTitle"></h2>
+    <p id="rMessage"></p>
+    <p id="rCompare"></p>
+    <p id="rDetails" style="color:var(--muted)"></p>
+    <p id="rRank"></p>
+    <button class="btn primary" id="retry" type="button">Try again</button>
+  </section>
+
+  <section class="card">
+    <h3>High scores</h3>
+    <ol id="scores"></ol>
+    <button class="linkish" id="clearScores" type="button">Clear scores</button>
+    <p class="hint" style="font-size:.8rem;color:var(--muted);margin:8px 0 0">Saved in this browser only.</p>
+  </section>
+</main>
+<script>window.TYPING_CONFIG = {{ typing_config|tojson }};</script>
+<script src="{{ url_for('static', filename='typing-core.js') }}"></script>
+<script src="{{ url_for('static', filename='typing.js') }}"></script>
+</body>
+</html>
